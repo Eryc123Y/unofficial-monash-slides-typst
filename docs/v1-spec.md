@@ -1,4 +1,4 @@
-# unofficial-monash-touying 1.0.0 — Specification
+# unofficial-monash-touying 1.0.0: Specification
 
 Status: approved scope, ready for implementation
 Owner of requirements and acceptance: the reviewing session
@@ -75,7 +75,7 @@ Priorities: **P0** must ship in 1.0.0. **P1** should ship; may be dropped only
 with a written reason in the final report. **P2** is recorded so the design
 does not block it; do not build it.
 
-### 5.1 Dependencies and manifest — P0
+### 5.1 Dependencies and manifest (P0)
 
 - **D1** `touying` 0.8.0, `frame-it` 2.1.0, `zebraw` 0.6.3. Before pinning,
   confirm each is the newest version listed on Typst Universe; if a newer one
@@ -88,27 +88,27 @@ does not block it; do not build it.
 - **D4** No deprecated Touying API is used (`semi-transparent-cover`,
   `touying-equation`, `utils.handout-only`).
 
-### 5.2 Public API — P0
+### 5.2 Public API (P0)
 
 **A1. Theme parameters.** `monash-theme` accepts exactly these named
 parameters, plus Touying `config-*` values as positional arguments:
 
 | Parameter | Default | Values | Replaces |
 |---|---|---|---|
-| `aspect-ratio` | `"16-9"` | `"16-9"`, `"4-3"` | — |
+| `aspect-ratio` | `"16-9"` | `"16-9"`, `"4-3"` | - |
 | `font` | `auto` | `auto`, string, or array of strings | hard-coded Arial |
 | `code-font` | `"DejaVu Sans Mono"` | string or array of strings | hard-coded list |
 | `font-size` | `22pt` | length | `fontsize` |
 | `title-font-size` | `36pt` | length | `titlefontsize` |
 | `title-color` | `black` | color | `titlecolor` |
 | `title-graphic` | `auto` | `auto` (bundled background), `none`, or content | `titlegraphic` |
-| `accent-color` | `monash-orange` | color | — |
+| `accent-color` | `monash-orange` | color | - |
 | `logo` | `none` | `none`, content, or a dictionary with keys `cover`, `bar`, `bar-fill` | `logo` (was ignored) |
 | `outline` | `true` | bool | `toc` |
-| `section-slides` | `true` | bool | — |
+| `section-slides` | `true` | bool | - |
 | `progress-bar` | `true` | bool | `progress-bar` (was ignored) |
-| `slide-numbering` | `"1"` | `none` or a Typst numbering pattern that receives (current, total), e.g. `"1 / 1"` | — |
-| `footer` | `none` | `none`, `auto`, or content | — |
+| `slide-numbering` | `"1"` | `none` or a Typst numbering pattern that receives (current, total), e.g. `"1 / 1"` | - |
+| `footer` | `none` | `none`, `auto`, or content | - |
 
 - `font: auto` means the theme sets no font family at all: the deck uses
   Typst's own default text font, which is embedded in the compiler and present
@@ -171,7 +171,7 @@ list of Touying authoring names (`pause`, `uncover`, `only`, `alternatives`,
 size constants and underscore-prefixed helpers are not exported. A test file
 asserts that every documented name resolves.
 
-### 5.3 Robustness — P0
+### 5.3 Robustness (P0)
 
 - **R1 Title slide.** Title, subtitle, author, institution, date, and `extra`
   flow in one column; nothing is positioned with absolute offsets that can
@@ -213,7 +213,7 @@ asserts that every documented name resolves.
 - **R10 Numbered lists** keep working to three nested levels (0.1.3 fix).
 - **R11 Dead code.** No stored-but-unused options or unused constants remain.
 
-### 5.4 Citations — P0
+### 5.4 Citations (P0)
 
 - **C1** `#bibliography(...)` on a slide renders in a compact size without a
   duplicate heading, and continues onto further slides when long.
@@ -222,7 +222,7 @@ asserts that every documented name resolves.
   function is added.
 - **C3** Both are demonstrated in the research example with a small `.bib`.
 
-### 5.5 Visual polish — P0 unless marked
+### 5.5 Visual polish (P0 unless marked)
 
 - **V1 Tables**: header row distinguished, horizontal hairlines only, comfortable
   cell padding. Implemented with set rules so a user's own `table` arguments
@@ -242,7 +242,7 @@ asserts that every documented name resolves.
 - **V9 (P1) Speaker notes**: register a `notes-fn` built on `touying-notes` in
   theme colours.
 
-### 5.6 Template, examples, documentation — P0
+### 5.6 Template, examples, documentation (P0)
 
 - **E1** `template/main.typ` is a neutral, editable skeleton: title, outline,
   two or three sections, one of each common element, an ending slide. It must
@@ -262,7 +262,7 @@ asserts that every documented name resolves.
   regenerated from the new title slide using a fixed date and the default
   font, so the published preview matches what a new user gets.
 
-### 5.7 Engineering — P0
+### 5.7 Engineering (P0)
 
 - **Q1** `tests/` contains at least: a stress deck covering section 6, an API
   test asserting the exports in A5, and a test that each name in A2 panics.
@@ -277,7 +277,7 @@ asserts that every documented name resolves.
 - **Q4** Source files stay under 400 lines; split `src/theme.typ` by concern.
   Functions stay short and single-purpose.
 
-### 5.8 Future considerations — P2
+### 5.8 Future considerations (P2)
 
 Translated environment labels, extra cover variants, a `math-font` option.
 Keep label strings in one place so translation can be added later without an
