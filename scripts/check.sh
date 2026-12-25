@@ -237,6 +237,58 @@ if [[ "$failures" -gt 0 ]]; then
   exit 1
 fi
 
+# Every package import must name the version being built.
+if rg -n 'unofficial-monash-touying:[0-9]' tests examples template docs README.md \
+  | rg -v "unofficial-monash-touying:$package_version\b"; then
+  echo "FAIL  imports must use version $package_version"
+  exit 1
+fi
+echo "ok    all package imports match $package_version"
+
+# Standalone Quick Start sample in README.md must compile cleanly.
+if [[ -f README.md ]]; then
+  rm -rf build/readme
+  mkdir -p build/readme
+  awk '/^```typst$/ && !done {in_code=1; next} /^```$/ && in_code {in_code=0; done=1; next} in_code {print}' README.md > build/readme/quickstart.typ
+  typst_compile build/readme/quickstart.typ build/readme/quickstart.pdf
+fi
+
+# Fresh typst init from an isolated copy of shippable files only.
+ship_dir="$package_path/isolated/preview/unofficial-monash-touying/$package_version"
+mkdir -p "$ship_dir"
+cp typst.toml lib.typ LICENSE README.md CHANGELOG.md thumbnail.png "$ship_dir/"
+cp -R src template "$ship_dir/"
+init_dir="build/fresh-init"
+rm -rf "$init_dir"
+if ! TYPST_PACKAGE_PATH="$package_path/isolated" typst init "@preview/unofficial-monash-touying:$package_version" "$init_dir" >/dev/null; then
+  echo "FAIL  typst init from isolated bundle"
+  exit 1
+fi
+TYPST_PACKAGE_PATH="$package_path/isolated" typst_compile "$init_dir/main.typ" build/fresh-init.pdf
+
+# Local Universe thumbnail and prose hygiene checks.
+[[ "$(wc -c < thumbnail.png)" -le 3145728 ]] || { echo "FAIL  thumbnail size exceeds 3 MiB"; exit 1; }
+read -r thumb_width thumb_height <<<"$(file thumbnail.png | sed -nE 's/.*PNG image data, ([0-9]+) x ([0-9]+).*/\1 \2/p')"
+[[ "$thumb_width" -ge 1080 || "$thumb_height" -ge 1080 ]] || { echo "FAIL  thumbnail dimensions ($thumb_width x $thumb_height)"; exit 1; }
+python3 - <<'PY'
+import pathlib, subprocess, sys
+files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+for rel in files:
+    p = pathlib.Path(rel)
+    if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".ico"}:
+        continue
+    t = p.read_text(encoding="utf-8")
+    if "\u2014" in t:
+        print(f"FAIL  Unicode em-dash (U+2014) in {rel}", file=sys.stderr)
+        sys.exit(1)
+PY
+echo "ok    thumbnail bounds and prose hygiene"
+
+if [[ "$failures" -gt 0 ]]; then
+  echo "$failures check(s) failed"
+  exit 1
+fi
+
 if [[ "$thumbnail" == true ]]; then
   preview_dir="$(mktemp -d)"
   trap 'rm -rf "$package_path" "$preview_dir"' EXIT
