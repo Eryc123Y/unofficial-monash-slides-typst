@@ -238,11 +238,38 @@ if [[ "$failures" -gt 0 ]]; then
 fi
 
 # Every package import must name the version being built.
-if rg -n 'unofficial-monash-touying:[0-9]' tests examples template docs README.md \
-  | rg -v "unofficial-monash-touying:$package_version\b"; then
-  echo "FAIL  imports must use version $package_version"
-  exit 1
-fi
+python3 - "$package_version" <<'PY'
+import pathlib, re, sys
+expected = sys.argv[1]
+pat = re.compile(r"unofficial-monash-touying:([0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?)")
+roots = [
+    pathlib.Path("tests"),
+    pathlib.Path("examples"),
+    pathlib.Path("template"),
+    pathlib.Path("docs"),
+    pathlib.Path("README.md"),
+]
+count = 0
+bad = []
+for root in roots:
+    paths = [root] if root.is_file() else sorted(p for p in root.rglob("*") if p.is_file())
+    for p in paths:
+        if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".ico"}:
+            continue
+        text = p.read_text(encoding="utf-8")
+        for line_no, line in enumerate(text.splitlines(), 1):
+            for ver in pat.findall(line):
+                count += 1
+                if ver != expected:
+                    bad.append(f"{p}:{line_no}: {ver} (expected {expected})")
+if count == 0:
+    print("FAIL  found zero unofficial-monash-touying version imports", file=sys.stderr)
+    sys.exit(1)
+if bad:
+    for item in bad:
+        print("FAIL ", item, file=sys.stderr)
+    sys.exit(1)
+PY
 echo "ok    all package imports match $package_version"
 
 # Standalone Quick Start sample in README.md must compile cleanly.
@@ -250,10 +277,14 @@ if [[ -f README.md ]]; then
   rm -rf build/readme
   mkdir -p build/readme
   awk '/^```typst$/ && !done {in_code=1; next} /^```$/ && in_code {in_code=0; done=1; next} in_code {print}' README.md > build/readme/quickstart.typ
+  if [[ ! -s build/readme/quickstart.typ ]]; then
+    echo "FAIL  README.md has no non-empty typst quickstart block"
+    exit 1
+  fi
   typst_compile build/readme/quickstart.typ build/readme/quickstart.pdf
 fi
 
-# Fresh typst init from an isolated copy of shippable files only.
+# Fresh typst init from an isolated copy of shippable files only, rooted at init_dir.
 ship_dir="$package_path/isolated/preview/unofficial-monash-touying/$package_version"
 mkdir -p "$ship_dir"
 cp typst.toml lib.typ LICENSE README.md CHANGELOG.md thumbnail.png "$ship_dir/"
@@ -264,28 +295,21 @@ if ! TYPST_PACKAGE_PATH="$package_path/isolated" typst init "@preview/unofficial
   echo "FAIL  typst init from isolated bundle"
   exit 1
 fi
-TYPST_PACKAGE_PATH="$package_path/isolated" typst_compile "$init_dir/main.typ" build/fresh-init.pdf
-
-# Local Universe thumbnail and prose hygiene checks.
-[[ "$(wc -c < thumbnail.png)" -le 3145728 ]] || { echo "FAIL  thumbnail size exceeds 3 MiB"; exit 1; }
-read -r thumb_width thumb_height <<<"$(file thumbnail.png | sed -nE 's/.*PNG image data, ([0-9]+) x ([0-9]+).*/\1 \2/p')"
-[[ "$thumb_width" -ge 1080 || "$thumb_height" -ge 1080 ]] || { echo "FAIL  thumbnail dimensions ($thumb_width x $thumb_height)"; exit 1; }
-python3 - <<'PY'
-import pathlib, subprocess, sys
-files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
-for rel in files:
-    p = pathlib.Path(rel)
-    if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".ico"}:
-        continue
-    t = p.read_text(encoding="utf-8")
-    if "\u2014" in t:
-        print(f"FAIL  Unicode em-dash (U+2014) in {rel}", file=sys.stderr)
-        sys.exit(1)
-PY
-echo "ok    thumbnail bounds and prose hygiene"
+if ! init_log="$(TYPST_PACKAGE_PATH="$package_path/isolated" typst compile --root "$init_dir" ${font_flags[@]+"${font_flags[@]}"} "$init_dir/main.typ" build/fresh-init.pdf 2>&1)"; then
+  echo "FAIL  $init_dir/main.typ"
+  echo "$init_log" | sed 's/^/      /'
+  failures=$((failures + 1))
+elif grep -q "warning" <<<"$init_log"; then
+  echo "WARN  $init_dir/main.typ"
+  echo "$init_log" | sed 's/^/      /'
+  failures=$((failures + 1))
+else
+  echo "ok    $init_dir/main.typ (isolated --root)"
+fi
 
 if [[ "$failures" -gt 0 ]]; then
   echo "$failures check(s) failed"
+  [[ "$thumbnail" == true ]] && echo "Previews not regenerated because checks failed"
   exit 1
 fi
 
@@ -304,6 +328,32 @@ if [[ "$thumbnail" == true ]]; then
   typst compile --root . --ignore-system-fonts --ppi 100 --pages 1 docs/preview-custom.typ docs/preview/custom-cover.png
   echo "Regenerated thumbnail.png and docs/preview/*.png"
 fi
+
+# Local Universe thumbnail (post-regeneration) and prose hygiene checks.
+python3 - <<'PY'
+import pathlib, struct, subprocess, sys
+thumb = pathlib.Path("thumbnail.png").read_bytes()
+if len(thumb) > 3145728:
+    print("FAIL  thumbnail size exceeds 3 MiB", file=sys.stderr)
+    sys.exit(1)
+if thumb[:8] != b"\x89PNG\r\n\x1a\n" or thumb[12:16] != b"IHDR":
+    print("FAIL  thumbnail.png is not a valid PNG", file=sys.stderr)
+    sys.exit(1)
+w, h = struct.unpack(">II", thumb[16:24])
+if max(w, h) < 1080:
+    print(f"FAIL  thumbnail dimensions ({w}x{h}) below 1080px longest edge", file=sys.stderr)
+    sys.exit(1)
+files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+for rel in files:
+    p = pathlib.Path(rel)
+    if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".pdf", ".ico"}:
+        continue
+    t = p.read_text(encoding="utf-8")
+    if "\u2014" in t:
+        print(f"FAIL  Unicode em-dash (U+2014) in {rel}", file=sys.stderr)
+        sys.exit(1)
+PY
+echo "ok    thumbnail bounds and prose hygiene"
 
 if [[ "$skipped" -gt 0 ]]; then
   echo "All checks passed ($skipped font-dependent run(s) skipped; use --require-fonts to fail instead)"
